@@ -14,6 +14,12 @@ export interface ManifestVersion {
   kind: VersionKind;
   /** 生成时船单处于什么状态 */
   statusAtCreation: ManifestStatus;
+  /**
+   * 版本当前的流转状态（草稿/已确认/已锁定/已离港/已关闭）。
+   * 确认、锁定只更新这一列，不改版本快照 —— 时间线因此能说清
+   * “这个版本现在是草稿，还是曾经锁定过”。
+   */
+  status: ManifestStatus;
   reason: string;
   operator: string;
   createdAt: string;
@@ -173,6 +179,7 @@ export interface NewVersionInput {
   no: number;
   kind: VersionKind;
   statusAtCreation: ManifestStatus;
+  status: ManifestStatus;
   reason: string;
   operator: string;
   createdAt: string;
@@ -197,6 +204,7 @@ export function makeRollback(
     no: opts.no,
     kind: 'rollback',
     statusAtCreation: 'draft',
+    status: 'draft',
     reason: `放弃变更，回滚至 v${target.no}`,
     operator: opts.operator,
     createdAt: opts.createdAt,

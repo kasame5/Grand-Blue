@@ -1,43 +1,36 @@
-import type { Finding, Group, Snapshot, Vessel } from '../domain/types.ts';
-import { diverById, instructorById, groupsOfVessel } from '../domain/types.ts';
+import type { Finding, Group, Snapshot } from '../domain/types.ts';
+import { diverById, instructorById } from '../domain/types.ts';
+import { vesselOccupancy, vesselOccupancies } from '../domain/occupancy.ts';
+import type { VesselOccupancy } from '../domain/occupancy.ts';
 
-export interface VesselLoad {
-  vessel: Vessel;
-  divers: number;
-  instructors: number;
-  crew: number;
-  total: number;
-  capacity: number;
-  over: boolean;
-}
+/**
+ * 界面侧的派生数据。
+ *
+ * 载员不在这里另算：vesselLoads 只是 domain/occupancy 的别名，
+ * 保证 P1、P4 与 R-01 看到的是同一个数字。
+ */
+export type VesselLoad = VesselOccupancy;
+
+export { occupancyBreakdown, occupancyText } from '../domain/occupancy.ts';
 
 export function vesselLoads(snap: Snapshot): VesselLoad[] {
-  return snap.vessels.map((vessel) => {
-    const groups = groupsOfVessel(snap, vessel.id);
-    const divers = groups.reduce((n, g) => n + g.memberIds.length, 0);
-    const instructors = new Set(groups.map((g) => g.instructorId).filter((x): x is string => !!x)).size;
-    const total = divers + instructors + vessel.crewCount;
-    return {
-      vessel,
-      divers,
-      instructors,
-      crew: vessel.crewCount,
-      total,
-      capacity: vessel.capacity,
-      over: total > vessel.capacity,
-    };
-  });
+  return vesselOccupancies(snap);
+}
+
+export function vesselLoadOf(snap: Snapshot, vesselId: string): VesselLoad | undefined {
+  return vesselLoads(snap).find((l) => l.vessel.id === vesselId);
 }
 
 export function groupInfo(snap: Snapshot, group: Group) {
   const coach = instructorById(snap, group.instructorId);
-  const required = group.memberIds.length;
+  const divers = group.memberIds.length;
   return {
-    divers: group.memberIds.length,
+    divers,
     coach,
     tanks: group.tankIds.length,
-    requiredTanks: required,
-    ratio: coach ? `${group.memberIds.length}:1` : '—',
+    requiredTanks: divers,
+    spareTanks: Math.max(0, group.tankIds.length - divers),
+    ratio: coach ? divers + ':1' : '—',
   };
 }
 
@@ -61,4 +54,15 @@ export function impact(snap: Snapshot, findings: Finding[]) {
 
 export function memberName(snap: Snapshot, id: string): string {
   return diverById(snap, id)?.name ?? id;
+}
+
+/** 某人在哪个组（用于调组前的影响预览） */
+export function groupOfPerson(snap: Snapshot, personId: string): Group | undefined {
+  return snap.groups.find((g) => g.memberIds.includes(personId));
+}
+
+export function vesselOccupancyOfGroup(snap: Snapshot, group: Group): VesselOccupancy | undefined {
+  const vessel = snap.vessels.find((v) => v.id === group.vesselId);
+  if (!vessel) return undefined;
+  return vesselOccupancy(snap, vessel);
 }

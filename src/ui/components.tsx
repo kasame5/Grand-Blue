@@ -22,30 +22,41 @@ export function FindingList({
   findings,
   compact = false,
   emptyText = '无冲突',
+  actionFor,
 }: {
   findings: Finding[];
   compact?: boolean;
   emptyText?: string;
+  /** 给某条冲突挂一个就地处置动作，例如 R-04 的「更换教练」 */
+  actionFor?: (f: Finding) => { label: string; onClick: () => void } | null;
 }) {
   if (findings.length === 0) {
     return <div className="empty ok">{emptyText}</div>;
   }
   return (
     <div>
-      {findings.map((f, i) => (
-        <div key={`${f.ruleId}-${f.subject.id}-${i}`} className={`finding ${f.level}`}>
-          <div className="bar" />
-          <div className="body">
-            <div className="head">
-              <LevelBadge level={f.level} />
-              <span className="rule">{f.ruleId}</span>
-              <span className="target">{f.subject.label}</span>
+      {findings.map((f, i) => {
+        const action = actionFor?.(f) ?? null;
+        return (
+          <div key={`${f.ruleId}-${f.subject.id}-${i}`} className={`finding ${f.level}`}>
+            <div className="bar" />
+            <div className="body">
+              <div className="head">
+                <LevelBadge level={f.level} />
+                <span className="rule">{f.ruleId}</span>
+                <span className="target">{f.subject.label}</span>
+                {action && (
+                  <button className="btn small action-link" onClick={action.onClick}>
+                    {action.label} →
+                  </button>
+                )}
+              </div>
+              <div className="msg">{f.message}</div>
+              {!compact && f.suggestion && <div className="suggest">{f.suggestion}</div>}
             </div>
-            <div className="msg">{f.message}</div>
-            {!compact && f.suggestion && <div className="suggest">{f.suggestion}</div>}
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

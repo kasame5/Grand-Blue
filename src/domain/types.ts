@@ -242,3 +242,16 @@ export function groupById(snap: Snapshot, id: string): Group | undefined {
 export function groupsOfVessel(snap: Snapshot, vesselId: string): Group[] {
   return snap.groups.filter((g) => g.vesselId === vesselId);
 }
+
+/**
+ * 本次船单实际带队的教练（挂在某个分组上）。
+ *
+ * 岸上替补不在其中：未编组的教练既不占船位，也不该因为“没签到”或“上午带过 3 潜”
+ * 被 R-05 / R-04 报出来；一旦接手某个组，就自动进入这两条规则的判定范围。
+ */
+export function instructorsOnDuty(snap: Snapshot): Instructor[] {
+  const ids = new Set(
+    snap.groups.map((g) => g.instructorId).filter((x): x is string => Boolean(x)),
+  );
+  return snap.instructors.filter((i) => ids.has(i.id));
+}

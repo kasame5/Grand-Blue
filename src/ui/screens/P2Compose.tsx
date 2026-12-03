@@ -16,13 +16,16 @@ export function P2Compose({
   const result = useMemo(() => evaluate(state.snapshot, { now: state.now }), [state.snapshot, state.now]);
   const snap = state.snapshot;
   const added = snap.divers.some((d) => d.id === NEW_DIVER.id);
-  const locked = snap.manifest.status === 'locked' || snap.manifest.status === 'departed' || snap.manifest.status === 'closed';
+  const locked =
+    snap.manifest.status === 'locked' ||
+    snap.manifest.status === 'departed' ||
+    snap.manifest.status === 'closed';
 
   return (
     <>
       <div className="page-head">
         <h1>船单编制</h1>
-        <p>已确认预订 → 编入分组 → 规则校验 → 提交确认</p>
+        <p>已确认预订 → 编入分组 → 规则校验 → 在 P5 执行确认</p>
         <div className="spacer" />
         <button className="btn" onClick={() => dispatch({ type: 'nav', screen: 'p3' })}>
           冲突与变更影响 →
@@ -69,7 +72,7 @@ export function P2Compose({
                   <button
                     className="btn primary small"
                     disabled={locked}
-                    title={locked ? '已锁定，需先解锁' : ''}
+                    title={locked ? '已锁定，需先在 P5 解锁' : ''}
                     onClick={() => dispatch({ type: 'add-diver' })}
                   >
                     编入海燕号 B 组
@@ -147,21 +150,17 @@ export function P2Compose({
         <div className="panel-body" style={{ borderTop: '1px solid var(--line)' }}>
           <Gate
             canProceed={result.canConfirm}
-            blockedText={`存在 ${result.summary.block} 条阻断，无法提交确认`}
-            passedText="无阻断，可以提交确认"
+            blockedText={'存在 ' + result.summary.block + ' 条阻断，先处理再继续'}
+            passedText="无阻断，可以查看校验结果并在 P5 确认"
           />
           <div className="actions">
-            <button
-              className="btn primary"
-              disabled={!result.canConfirm || locked}
-              onClick={() => dispatch({ type: 'nav', screen: 'p3' })}
-            >
-              提交确认
+            <button className="btn primary" onClick={() => dispatch({ type: 'nav', screen: 'p3' })}>
+              查看校验结果 →
             </button>
             <button className="btn" onClick={() => dispatch({ type: 'nav', screen: 'p4' })}>
               去调配分组
             </button>
-            <span className="hint">提交确认后仍需店长锁定，离港时绑定版本号</span>
+            <span className="hint">确认在 P5「版本与离港」执行；确认只改状态，不升版</span>
           </div>
         </div>
       </div>

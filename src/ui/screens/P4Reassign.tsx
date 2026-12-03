@@ -1,9 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { evaluate } from '../../domain/evaluate.ts';
+import { occupancyBreakdown, occupancyText } from '../../domain/occupancy.ts';
 import { RATING_LABEL } from '../../domain/types.ts';
 import type { Action, AppState } from '../store.ts';
 import { FindingList, Gate } from '../components.tsx';
-import { groupInfo } from '../derive.ts';
+import { InstructorPicker } from '../InstructorPicker.tsx';
+import { groupInfo, vesselLoads } from '../derive.ts';
+
+const cx = (...xs: Array<string | false | null | undefined>) => xs.filter(Boolean).join(' ');
 
 export function P4Reassign({
   state,
@@ -14,22 +18,48 @@ export function P4Reassign({
 }) {
   const snap = state.snapshot;
   const result = useMemo(() => evaluate(snap, { now: state.now }), [snap, state.now]);
+  const loads = useMemo(() => vesselLoads(snap), [snap]);
+  const loadByVessel = useMemo(() => {
+    const map = new Map<string, (typeof loads)[number]>();
+    for (const l of loads) map.set(l.vessel.id, l);
+    return map;
+  }, [loads]);
   const selectedId = state.selectedDiverId;
   const selectedDiver = snap.divers.find((d) => d.id === selectedId);
-  const locked = snap.manifest.status === 'locked' || snap.manifest.status === 'departed' || snap.manifest.status === 'closed';
+  const sourceGroup = selectedId ? snap.groups.find((g) => g.memberIds.includes(selectedId)) : undefined;
+  const status = snap.manifest.status;
+  const closed = status === 'departed' || status === 'closed';
+  const locked = status === 'locked' || closed;
+  const [pickerGroup, setPickerGroup] = useState<string | null>(null);
 
   const columns = snap.vessels.map((vessel) => ({
     vessel,
+    load: loadByVessel.get(vessel.id),
     groups: snap.groups.filter((g) => g.vesselId === vessel.id),
   }));
 
   const tankStats = useMemo(() => {
     const used = new Set(snap.groups.flatMap((g) => g.tankIds));
-    const ok = snap.tanks.filter(
+    const usable = snap.tanks.filter(
       (t) => t.status === 'ok' && t.inspectionExpiry >= snap.trip.date && t.pressure >= 200,
-    ).length;
-    return { total: snap.tanks.length, ok, assigned: used.size, free: snap.tanks.length - used.size };
+    );
+    const freeUsable = usable.filter((t) => !used.has(t.id));
+    return {
+      total: snap.tanks.length,
+      ok: usable.length,
+      assigned: used.size,
+      freeUsable: freeUsable.length,
+    };
   }, [snap]);
+
+  const latest = state.versions[state.versions.length - 1];
+  const parent = state.versions[state.versions.length - 2];
+  const latestLoads = useMemo(() => (latest ? vesselLoads(latest.snapshot) : []), [latest]);
+  const beforeBlocks = parent ? parent.findings.filter((f) => f.level === 'block').length : 0;
+  const afterBlocks = latest ? latest.findings.filter((f) => f.level === 'block').length : 0;
+  const beforeWarns = parent ? parent.findings.filter((f) => f.level === 'warn').length : 0;
+  const afterWarns = latest ? latest.findings.filter((f) => f.level === 'warn').length : 0;
+  const showFeedback = !!latest && !!parent && latest.kind !== 'create';
 
   return (
     <>
@@ -46,30 +76,51 @@ export function P4Reassign({
         )}
       </div>
 
+      {showFeedback && (
+        <div className={'result-bar ' + (afterBlocks > 0 ? 'warn' : 'ok')}>
+          <b>已生成 v{latest.no}</b>
+          <span>
+            {latestLoads.map((l) => l.vessel.name + ' ' + occupancyText(l)).join(' · ')}
+          </span>
+          <span className="result-delta">
+            阻断 {beforeBlocks} → {afterBlocks} · 警告 {beforeWarns} → {afterWarns}
+          </span>
+          <span className="faint">{latest.reason}</span>
+        </div>
+      )}
+
       <div className="grid split-32">
         <div className="grid" style={{ gap: 10 }}>
-          {columns.map(({ vessel, groups }) => {
-            const total = groups.reduce((n, g) => n + g.memberIds.length, 0);
-            const over = total + vessel.crewCount > vessel.capacity;
+          {columns.map(({ vessel, load, groups }) => {
+            if (!load) return null;
             return (
               <div key={vessel.id} className="panel">
                 <div className="panel-head">
                   <h2>{vessel.name}</h2>
-                  <span className={`badge ${over ? 'block' : 'neutral'}`}>
-                    {total} 潜 + 船员 {vessel.crewCount} / 核定 {vessel.capacity}
+                  <span className={cx('vessel-figure', load.over && 'over')}>
+                    {load.total}/{load.capacity}
                   </span>
+                  {load.over && <span className="badge block">超载 {load.overBy} 人</span>}
+                  {!load.over && load.free === 0 && <span className="badge warn">满载</span>}
+                  <span className="sub vessel-breakdown">{occupancyBreakdown(load)}</span>
                 </div>
                 <div className="panel-body">
                   <div className="board">
                     {groups.map((g) => {
                       const info = groupInfo(snap, g);
                       const isTarget = !!selectedId && !g.memberIds.includes(selectedId);
+                      const sameVessel = sourceGroup?.vesselId === g.vesselId;
+                      const afterDivers = g.memberIds.length + 1;
+                      const afterTotal = load.total + (sameVessel ? 0 : 1);
+                      const spareInGroup = info.spareTanks > 0;
+                      const canAddTank = spareInGroup || tankStats.freeUsable > 0;
                       return (
-                        <div key={g.id} className={`group ${isTarget ? 'drop-target' : ''}`}>
+                        <div key={g.id} className={cx('group', isTarget && 'drop-target')}>
                           <div className="group-head">
                             <span className="group-name">{g.code}</span>
                             <span className="group-meta">
                               {info.divers} 人 · {info.tanks} 瓶
+                              {spareInGroup ? ' · 余 ' + info.spareTanks + ' 瓶' : ''}
                             </span>
                           </div>
                           <div className="group-body">
@@ -79,9 +130,27 @@ export function P4Reassign({
                                 <span className="faint">
                                   {RATING_LABEL[info.coach.rating]} · ≤{info.coach.maxSupervisionDepth}m
                                 </span>
+                                {info.coach.todayDives.length >= 3 && (
+                                  <span className="badge warn">疲劳</span>
+                                )}
+                                {!closed && (
+                                  <button
+                                    className="btn small coach-swap"
+                                    onClick={() => setPickerGroup(g.id)}
+                                  >
+                                    更换
+                                  </button>
+                                )}
                               </div>
                             ) : (
-                              <span className="badge block">未指派教练</span>
+                              <div className="row" style={{ gap: 6 }}>
+                                <span className="badge block">未指派教练</span>
+                                {!closed && (
+                                  <button className="btn small" onClick={() => setPickerGroup(g.id)}>
+                                    指派
+                                  </button>
+                                )}
+                              </div>
                             )}
                             {g.memberIds.map((id) => {
                               const d = snap.divers.find((x) => x.id === id);
@@ -89,7 +158,7 @@ export function P4Reassign({
                               return (
                                 <div
                                   key={id}
-                                  className={`person clickable ${selectedId === id ? 'selected' : ''}`}
+                                  className={cx('person', 'clickable', selectedId === id && 'selected')}
                                   onClick={() =>
                                     dispatch({
                                       type: 'select-diver',
@@ -107,20 +176,35 @@ export function P4Reassign({
                           </div>
                           <div className="group-foot">
                             {isTarget ? (
-                              <button
-                                className="btn primary small"
-                                disabled={locked}
-                                title={locked ? '已锁定，需先解锁' : ''}
-                                onClick={() =>
-                                  dispatch({
-                                    type: 'move-diver',
-                                    diverId: selectedId!,
-                                    toGroupId: g.id,
-                                  })
-                                }
-                              >
-                                ← 移入 {g.code}
-                              </button>
+                              <>
+                                <div className="move-preview">
+                                  <div>
+                                    移入后 {afterDivers} 人 · 配比 {afterDivers}:1 · {vessel.name}{' '}
+                                    <b className={afterTotal > vessel.capacity ? 'text-block' : ''}>
+                                      {afterTotal}/{vessel.capacity}
+                                    </b>
+                                  </div>
+                                  <div className={canAddTank ? 'faint' : 'text-block'}>
+                                    {canAddTank
+                                      ? '气瓶可补 1 支（' + (spareInGroup ? '组内备用' : '池中可用 ' + tankStats.freeUsable + ' 支') + '）'
+                                      : '池中无可用气瓶，移入后 R-03 仍会阻断'}
+                                  </div>
+                                </div>
+                                <button
+                                  className="btn primary small"
+                                  disabled={locked}
+                                  title={locked ? '已锁定，需先在 P5 解锁' : ''}
+                                  onClick={() =>
+                                    dispatch({
+                                      type: 'move-diver',
+                                      diverId: selectedId!,
+                                      toGroupId: g.id,
+                                    })
+                                  }
+                                >
+                                  ← 移入 {g.code}
+                                </button>
+                              </>
                             ) : selectedId ? (
                               <span className="faint">已在组内</span>
                             ) : (
@@ -148,18 +232,23 @@ export function P4Reassign({
                   <tr>
                     <th>教练</th>
                     <th>资质</th>
+                    <th>带队</th>
                     <th className="num">今日潜数</th>
                   </tr>
                 </thead>
                 <tbody>
                   {snap.instructors.map((i) => {
                     const fatigued = i.todayDives.length >= 3;
+                    const duty = snap.groups.find((g) => g.instructorId === i.id);
                     return (
                       <tr key={i.id}>
                         <td style={{ fontWeight: 600 }}>{i.name}</td>
                         <td className="faint">
                           {RATING_LABEL[i.rating]} · ≤{i.maxSupervisionDepth}m
                           {i.specialties.length > 0 && <div style={{ fontSize: 11 }}>{i.specialties.join(' / ')}</div>}
+                        </td>
+                        <td>
+                          {duty ? <span className="badge info">{duty.code}</span> : <span className="faint">替补</span>}
                         </td>
                         <td className="num">
                           {i.todayDives.length}
@@ -188,12 +277,12 @@ export function P4Reassign({
                   <div className="value" style={{ fontSize: 19 }}>{tankStats.ok}</div>
                 </div>
                 <div className="kpi" style={{ boxShadow: 'none' }}>
-                  <div className="label">已分配</div>
-                  <div className="value" style={{ fontSize: 19 }}>{tankStats.assigned}</div>
+                  <div className="label">池中空闲</div>
+                  <div className="value" style={{ fontSize: 19 }}>{tankStats.freeUsable}</div>
                 </div>
               </div>
               <div className="legend-note">
-                气瓶按组分配：组内任一瓶过期或异常，整组阻断（比真实更严）。
+                气瓶按组分配：组内任一瓶过期或异常，整组阻断（比真实更严）。已分配 {tankStats.assigned} 支。
               </div>
             </div>
           </div>
@@ -213,7 +302,7 @@ export function P4Reassign({
         <div className="panel-body">
           <Gate
             canProceed={result.canConfirm}
-            blockedText={`仍有 ${result.summary.block} 条阻断，调整后再确认`}
+            blockedText={'仍有 ' + result.summary.block + ' 条阻断，调整后再确认'}
             passedText="阻断已清零，可以进入确认与离港"
           />
           <div className="actions">
@@ -223,10 +312,20 @@ export function P4Reassign({
             <button className="btn" onClick={() => dispatch({ type: 'nav', screen: 'p3' })}>
               查看完整冲突
             </button>
-            <span className="hint">每次移入 / 移出都会生成新版本，历史版本只读</span>
+            <span className="hint">移入 / 移出 / 换教练都会生成新版本，历史版本只读</span>
           </div>
         </div>
       </div>
+
+      {pickerGroup && (
+        <InstructorPicker
+          snap={snap}
+          groupId={pickerGroup}
+          locked={status === 'locked'}
+          dispatch={dispatch}
+          onClose={() => setPickerGroup(null)}
+        />
+      )}
     </>
   );
 }

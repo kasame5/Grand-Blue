@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { evaluate } from '../domain/evaluate.ts';
 import { fmtTime } from '../domain/util.ts';
 import { StatusPill } from './components.tsx';
@@ -19,6 +19,12 @@ const TABS: Array<{ id: ScreenId; idx: number; label: string }> = [
 
 function Shell() {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  // 切页回到内容顶部：否则从 P4 进 P5 会沿用上一屏的滚动位置，看起来像没加载完
+  useEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [state.screen]);
 
   const result = useMemo(
     () => evaluate(state.snapshot, { now: state.now }),
@@ -83,7 +89,7 @@ function Shell() {
         </nav>
       </header>
 
-      <main className="main">
+      <main className="main" ref={mainRef}>
         {state.screen === 'p1' && <P1Workbench state={state} dispatch={dispatch} />}
         {state.screen === 'p2' && <P2Compose state={state} dispatch={dispatch} />}
         {state.screen === 'p3' && <P3Conflicts state={state} dispatch={dispatch} />}

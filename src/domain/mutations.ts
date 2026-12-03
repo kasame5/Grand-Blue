@@ -117,22 +117,33 @@ export function checkIn(snap: Snapshot, personId: string, at: string): Snapshot 
  *
  * 这是“变更”，不是“打勾”——人数、配比、气瓶数量都会变，所以调用方要生成新版本。
  */
-export function markAbsent(snap: Snapshot, diverId: string): Snapshot {
+export function markAbsent(snap: Snapshot, personId: string): Snapshot {
   const next = clone(snap);
-  const group = next.groups.find((g) => g.memberIds.includes(diverId));
+  const group = next.groups.find((g) => g.memberIds.includes(personId));
 
   if (group) {
-    group.memberIds = group.memberIds.filter((id) => id !== diverId);
+    group.memberIds = group.memberIds.filter((id) => id !== personId);
     if (group.tankIds.length > group.memberIds.length && group.tankIds.length > 0) {
       group.tankIds.pop();
     }
-    removeAssignment(next, diverId, group.id);
+    removeAssignment(next, personId, group.id);
   }
 
-  const diver = next.divers.find((d) => d.id === diverId);
+  const diver = next.divers.find((d) => d.id === personId);
   if (diver) {
     diver.attendance = 'absent';
     diver.checkInAt = null;
+  }
+
+  // 教练弃权：视为撤出带队，分组退回“未指派教练”，由 R-06 立刻暴露
+  const instructor = next.instructors.find((i) => i.id === personId);
+  if (instructor) {
+    for (const g of next.groups) {
+      if (g.instructorId === personId) {
+        g.instructorId = null;
+        removeAssignment(next, personId, g.id);
+      }
+    }
   }
   return next;
 }

@@ -4,10 +4,12 @@ import {
   diverById,
   groupsOfVessel,
   instructorById,
+  instructorsOnDuty,
   maxDepthOf,
   tankById,
   vesselById,
 } from '../types.ts';
+import { vesselOccupancy } from '../occupancy.ts';
 import { fmtTime, minutesBetween, numParam, toMs } from '../util.ts';
 import type { RuleCheck } from './defs.ts';
 
@@ -30,27 +32,28 @@ function finding(
 
 // ------------------------------------------------------------------ R-01
 
-/** 船只超载：按船统计 潜水员 + 教练 + 船员 */
+/**
+ * 船只超载：按船统计 潜水员 + 教练 + 船员。
+ *
+ * 数字一律来自 domain/occupancy：界面上的 12/11 与这里的 12/11 必须是同一个函数算出来的。
+ */
 const checkCapacity: RuleCheck = (snap, params) => {
   const reserved = numParam(params, 'reservedSeats', 0);
   const out: Finding[] = [];
 
   for (const vessel of snap.vessels) {
-    const groups = groupsOfVessel(snap, vessel.id);
-    if (groups.length === 0) continue;
+    if (groupsOfVessel(snap, vessel.id).length === 0) continue;
 
-    const divers = groups.reduce((n, g) => n + g.memberIds.length, 0);
-    const instructors = new Set(groups.map((g) => g.instructorId).filter((x): x is string => !!x)).size;
-    const actual = divers + instructors + vessel.crewCount;
-    const capacity = vessel.capacity - reserved;
+    const occ = vesselOccupancy(snap, vessel, reserved);
+    const { divers, instructors, crew, total: actual, capacity } = occ;
 
-    if (actual > capacity) {
+    if (occ.over) {
       out.push(
         finding(
           'R-01',
           'block',
           { kind: 'vessel', id: vessel.id, label: vessel.name },
-          `${vessel.name}在船 ${actual} 人（潜水员 ${divers} + 教练 ${instructors} + 船员 ${vessel.crewCount}），超过核定 ${capacity} 人`,
+          `${vessel.name}在船 ${actual} 人（潜水员 ${divers} + 教练 ${instructors} + 船员 ${crew}），超过核定 ${capacity} 人`,
           {
             fact: { actual, capacity, divers, instructors, crew: vessel.crewCount },
             suggestion: `需移出 ${actual - capacity} 人，或改派其他船只`,
@@ -205,14 +208,17 @@ const checkTanks: RuleCheck = (snap, params) => {
 
 // ------------------------------------------------------------------ R-04
 
-/** 教练疲劳：次数、间隔、累计水下时间三选一超限即提示 */
+/**
+ * 教练疲劳：次数、间隔、累计水下时间三选一超限即提示。
+ * 只看实际带队的教练：把人换到岸上支援后，风险随之下线。
+ */
 const checkFatigue: RuleCheck = (snap, params) => {
   const maxDives = numParam(params, 'maxDivesPerDay', 3);
   const minInterval = numParam(params, 'minIntervalMinutes', 30);
   const maxUnderwater = numParam(params, 'maxUnderwaterMinutes', 120);
   const out: Finding[] = [];
 
-  for (const instructor of snap.instructors) {
+  for (const instructor of instructorsOnDuty(snap)) {
     if (instructor.todayDives.length === 0) continue;
 
     const dives = [...instructor.todayDives].sort((a, b) => toMs(a.start) - toMs(b.start));
@@ -247,7 +253,7 @@ const checkFatigue: RuleCheck = (snap, params) => {
           `教练${instructor.name}疲劳：${reasons.join('；')}`,
           {
             fact: { dives: dives.length, underwaterMinutes: underwater },
-            suggestion: '可安排备用教练，或调整后续带潜安排',
+            suggestion: '店长核实其是否适合继续带队：可更换备用教练；若仍适合，需在确认时写明核实依据',
           },
         ),
       );
@@ -321,7 +327,7 @@ const checkAttendance: RuleCheck = (snap, params, ctx) => {
       if (diver) check(diver.id, diver.name, diver.checkInAt);
     }
   }
-  for (const instructor of snap.instructors) {
+  for (const instructor of instructorsOnDuty(snap)) {
     check(instructor.id, instructor.name, instructor.checkInAt);
   }
   return out;

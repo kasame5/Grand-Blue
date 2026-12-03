@@ -1,5 +1,5 @@
 import type { ChecklistItem, Snapshot } from './types.ts';
-import { diverById } from './types.ts';
+import { diverById, instructorsOnDuty } from './types.ts';
 
 export interface PendingPerson {
   id: string;
@@ -27,7 +27,8 @@ export function pendingPeople(snap: Snapshot): PendingPerson[] {
     }
   }
 
-  for (const instructor of snap.instructors) {
+  // 只有实际带队的教练才需要签到；岸上替补不进离港清单
+  for (const instructor of instructorsOnDuty(snap)) {
     if (seen.has(instructor.id) || instructor.checkInAt !== null) continue;
     seen.add(instructor.id);
     out.push({ id: instructor.id, name: instructor.name, role: '教练' });

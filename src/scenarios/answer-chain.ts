@@ -192,15 +192,15 @@ banner('步骤 10', '版本时间线', '只增不改：每一次实质变更都�
 
 const versions: ManifestVersion[] = [
   {
-    no: 1, kind: 'create', statusAtCreation: 'confirmed', reason: '初始编排',
+    no: 1, kind: 'create', statusAtCreation: 'confirmed', status: 'confirmed', reason: '初始编排',
     operator: '店长', createdAt: T.init, snapshot: snap, findings: r1.findings, parentNo: null,
   },
   {
-    no: 2, kind: 'change', statusAtCreation: 'draft', reason: '临时新增潜水员 李明',
+    no: 2, kind: 'change', statusAtCreation: 'draft', status: 'draft', reason: '临时新增潜水员 李明',
     operator: '店长', createdAt: T.add, snapshot: v2, findings: r2.findings, parentNo: 1,
   },
   {
-    no: 3, kind: 'change', statusAtCreation: 'draft', reason: '李明调至海鸥号 C 组，阻断清零',
+    no: 3, kind: 'change', statusAtCreation: 'draft', status: 'locked', reason: '李明调至海鸥号 C 组，阻断清零',
     operator: '店长', createdAt: T.move, snapshot: v3, findings: r3.findings, parentNo: 2,
   },
 ];

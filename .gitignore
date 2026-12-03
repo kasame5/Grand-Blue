@@ -6,5 +6,8 @@ dist/
 # 由 CI 构建并发布，不进版本库
 docs/index.html
 
+# 答辩文档截图（生成物，复制到课程设计目录使用）
+docs/screens/
+
 .DS_Store
 *.log

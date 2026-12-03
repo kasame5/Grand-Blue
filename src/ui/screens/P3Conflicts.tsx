@@ -21,6 +21,7 @@ export function P3Conflicts({
     [previous, current],
   );
   const affected = impact(state.snapshot, result.findings);
+  const blocks = result.findings.filter((f) => f.level === 'block');
 
   return (
     <>
@@ -28,17 +29,30 @@ export function P3Conflicts({
         <h1>冲突与变更影响</h1>
         <p>规则只报事实，门禁由聚合决定</p>
         <div className="spacer" />
-        <button className="btn" onClick={() => dispatch({ type: 'nav', screen: 'p4' })}>
+        <button className="btn primary" onClick={() => dispatch({ type: 'nav', screen: 'p4' })}>
           去调配 →
         </button>
       </div>
 
       <Gate
         canProceed={result.canConfirm}
-        blockedText={`存在 ${result.summary.block} 条阻断 —— 必须改数据，不设特批放行`}
-        passedText="阻断已清零，可提交确认"
-        pendingText={undefined}
+        blockedText={'存在 ' + result.summary.block + ' 条阻断 —— 必须改数据，不设特批放行'}
+        passedText="阻断已清零，可以前往 P5 确认"
       />
+
+      {blocks.length > 0 && (
+        <div className="block-strip">
+          <span className="faint">先处理</span>
+          {blocks.slice(0, 3).map((f) => (
+            <span key={f.ruleId + f.subject.id} className="block-chip">
+              <b>{f.ruleId}</b> {f.subject.label}
+            </span>
+          ))}
+          <button className="btn small danger" onClick={() => dispatch({ type: 'nav', screen: 'p4' })}>
+            去调配处理 →
+          </button>
+        </div>
+      )}
 
       <div className="grid split-32">
         <div className="panel">
@@ -92,7 +106,7 @@ export function P3Conflicts({
               <h2>
                 版本 diff{' '}
                 <span className="sub">
-                  {previous ? `v${previous.no} → v${current.no}` : '首版'}
+                  {previous ? 'v' + previous.no + ' → v' + current.no : '首版'}
                 </span>
               </h2>
             </div>
@@ -112,28 +126,22 @@ export function P3Conflicts({
       <div className="panel" style={{ marginTop: 12 }}>
         <div className="panel-body">
           <div className="actions" style={{ paddingTop: 0, marginTop: 0, borderTop: 0 }}>
-            <button className="btn primary" disabled={!result.canConfirm}>
-              提交确认
+            <button className="btn primary" disabled={!result.canConfirm} onClick={() => dispatch({ type: 'nav', screen: 'p5' })}>
+              前往版本与离港 →
             </button>
             <button className="btn" onClick={() => dispatch({ type: 'nav', screen: 'p4' })}>
               调整分组与资源
             </button>
-            <button className="btn" onClick={() => dispatch({ type: 'nav', screen: 'p5' })}>
-              版本与离港 →
-            </button>
             <span className="hint">
               {result.canConfirm
-                ? '提交后生成可锁定版本'
-                : `还有 ${result.summary.block} 条阻断：${result.findings
-                    .filter((f) => f.level === 'block')
-                    .map((f) => f.ruleId)
-                    .join('、')}`}
+                ? '确认在 P5 执行：只改变当前版本状态，不升版'
+                : '还有 ' + result.summary.block + ' 条阻断：' + blocks.map((f) => f.ruleId).join('、')}
             </span>
           </div>
           <div className="row" style={{ marginTop: 8 }}>
             <LevelBadge level="warn" />
             <span className="faint" style={{ fontSize: 11.5 }}>
-              警告不拦离港，但需要填写说明；提示只进入离港清单。
+              警告不拦离港，但确认前必须填写说明并留痕；提示只进入离港清单。
             </span>
           </div>
         </div>
