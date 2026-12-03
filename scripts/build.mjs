@@ -121,5 +121,11 @@ ${js}
 mkdirSync(resolve(root, 'docs'), { recursive: true });
 writeFileSync(resolve(root, 'docs/index.html'), html, 'utf8');
 
+/**
+ * 现场用的中文名副本：与 index.html 同一次构建、同字节。
+ * 名字固定，避免手动改名后忘记重新生成，答辩时打开发到旧内容。
+ */
+writeFileSync(resolve(root, 'docs/船单系统_离线演示版.html'), html, 'utf8');
+
 const kb = (Buffer.byteLength(html, 'utf8') / 1024).toFixed(0);
-console.log(`✓ docs/index.html 已生成（${kb} KB，单文件、离线可开）`);
+console.log(`✓ docs/index.html + docs/船单系统_离线演示版.html 已生成（${kb} KB，单文件、离线可开）`);

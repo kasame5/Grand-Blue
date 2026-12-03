@@ -3,8 +3,8 @@ node_modules/
 build/
 dist/
 
-# 由 CI 构建并发布，不进版本库
-docs/index.html
+# 构建产物（CI 生成并发布，含现场用的中文名副本），不进版本库
+docs/*.html
 
 # 答辩文档截图（生成物，复制到课程设计目录使用）
 docs/screens/

@@ -60,17 +60,17 @@
 npm install
 
 npm run demo       # 领域层：跑一遍答辩链路（纯文本，带断言）
-npm run build      # 构建单文件界面 → docs/index.html
+npm run build      # 构建单文件界面 → docs/index.html（并生成现场用中文名副本）
 npm run smoke      # 用 jsdom 真的把五屏点一遍
 npm run typecheck
 ```
 
-**界面用法**：直接双击 `docs/index.html`。单文件、全部内联，不联网、不起服务。
+**界面用法**：答辩现场直接双击 `docs/船单系统_离线演示版.html`（与 `docs/index.html` 同源、同字节）。单文件、全部内联，不联网、不起服务。
 
 推送 `main` 后 GitHub Actions 会自动跑「类型检查 → 构建 → jsdom 冒烟」，通过后发布到 Pages：
 **https://kasame5.github.io/Grand-Blue/**
 
-`docs/index.html` 不进版本库，由 CI 每次重新生成（见 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)）。
+`docs/*.html` 都不进版本库：CI 每次重新生成并发布 `docs/index.html`，本地 `npm run build` 同时生成 `docs/index.html` 与 `docs/船单系统_离线演示版.html`（见 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)）。
 
 ---
 
